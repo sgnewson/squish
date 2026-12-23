@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Squish
+Comment=Read semantic-tree books at arbitrary lengths while keeping your place
+Comment[da]=Læs semantiske bøger i vilkårlig længde uden at miste dit sted
+Exec=squish %f
+Icon=squish
+Terminal=false
+Categories=Utility;Office;Literature;
+StartupWMClass=squish

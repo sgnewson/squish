@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://local/carnegie-autobiography/semantic-tree.schema.json",
+  "title": "SemanticTreeDocument",
+  "description": "Multi-resolution semantic tree schema for preprocessing long-form books so they can be squished (compressed/expanded) to arbitrary target lengths while preserving narrative coherence.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "book_id",
+    "metadata",
+    "stats",
+    "root",
+    "footnotes",
+    "illustrations"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0"
+    },
+    "book_id": {
+      "type": "string",
+      "description": "Stable identifier for the work (e.g., pg17976)."
+    },
+    "metadata": {
+      "type": "object",
+      "required": ["title", "author", "language", "source_file"],
+      "properties": {
+        "title": { "type": "string" },
+        "author": { "type": "string" },
+        "editor": { "type": ["string", "null"] },
+        "publication_year": { "type": ["integer", "null"] },
+        "language": { "type": "string" },
+        "source_file": { "type": "string" },
+        "source_url": { "type": ["string", "null"] },
+        "enrichment_status": {
+          "type": "string",
+          "enum": ["structural_only", "segmented", "enriched"],
+          "description": "Pipeline stage: structural_only (parsed from EPUB), segmented (episodes grouped), enriched (LLM gists/summaries/salience populated)."
+        }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "required": [
+        "total_nodes",
+        "chapter_count",
+        "block_count",
+        "footnote_count",
+        "illustration_count",
+        "total_words",
+        "estimated_tokens"
+      ],
+      "properties": {
+        "total_nodes": { "type": "integer", "minimum": 1 },
+        "chapter_count": { "type": "integer", "minimum": 0 },
+        "block_count": { "type": "integer", "minimum": 0 },
+        "footnote_count": { "type": "integer", "minimum": 0 },
+        "illustration_count": { "type": "integer", "minimum": 0 },
+        "total_words": { "type": "integer", "minimum": 0 },
+        "estimated_tokens": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "root": {
+      "$ref": "#/$defs/SemanticNode"
+    },
+    "footnotes": {
+      "type": "object",
+      "description": "Map of footnote ID (e.g., 'fn-1') to Footnote objects referenced by nodes.",
+      "additionalProperties": {
+        "$ref": "#/$defs/Footnote"
+      }
+    },
+    "illustrations": {
+      "type": "object",
+      "description": "Map of illustration ID (e.g., 'img-01') to Illustration objects.",
+      "additionalProperties": {
+        "$ref": "#/$defs/Illustration"
+      }
+    }
+  },
+  "$defs": {
+    "NodeType": {
+      "type": "string",
+      "enum": [
+        "book",
+        "part",
+        "chapter",
+        "episode",
+        "paragraph",
+        "blockquote",
+        "poem",
+        "illustration_ref",
+        "sentence"
+      ]
+    },
+    "DiscourseRole": {
+      "type": "string",
+      "enum": [
+        "thesis",
+        "turning_point",
+        "anecdote",
+        "character_portrait",
+        "philosophy",
+        "historical_context",
+        "primary_source",
+        "transition",
+        "illustration",
+        "editorial_note",
+        "unclassified"
+      ]
+    },
+    "RepresentationTier": {
+      "type": "object",
+      "required": ["text", "words", "tokens"],
+      "additionalProperties": false,
+      "properties": {
+        "text": { "type": "string" },
+        "words": { "type": "integer", "minimum": 0 },
+        "tokens": { "type": "integer", "minimum": 0 },
+        "method": {
+          "type": "string",
+          "enum": ["original", "extractive", "abstractive", "placeholder"],
+          "default": "original"
+        }
+      }
+    },
+    "Representations": {
+      "type": "object",
+      "description": "Multi-scale text realizations of this node for arbitrary-length squishing.",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "$ref": "#/$defs/RepresentationTier",
+          "description": "Ultra-short label (~3-12 words)."
+        },
+        "gist": {
+          "$ref": "#/$defs/RepresentationTier",
+          "description": "Single-sentence distillation (~15-35 words)."
+        },
+        "summary": {
+          "$ref": "#/$defs/RepresentationTier",
+          "description": "Medium paragraph summary (~60-180 words)."
+        },
+        "full": {
+          "$ref": "#/$defs/RepresentationTier",
+          "description": "Verbatim cleaned text (populated on leaf blocks)."
+        }
+      }
+    },
+    "BudgetMetrics": {
+      "type": "object",
+      "required": [
+        "subtree_words",
+        "subtree_tokens",
+        "min_words",
+        "min_tokens"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "subtree_words": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total words if this entire subtree is expanded to full text."
+        },
+        "subtree_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Total estimated tokens if this entire subtree is expanded to full text."
+        },
+        "min_words": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Smallest non-empty representation word count for this node."
+        },
+        "min_tokens": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Smallest non-empty representation token count for this node."
+        }
+      }
+    },
+    "SquishMetadata": {
+      "type": "object",
+      "required": ["salience", "redundancy", "discourse_role", "droppable"],
+      "additionalProperties": false,
+      "properties": {
+        "salience": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "Intrinsic narrative/informational importance (1.0 = indispensable core)."
+        },
+        "redundancy": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "Degree to which this node repeats ideas covered elsewhere (higher = safer to compress first)."
+        },
+        "discourse_role": {
+          "$ref": "#/$defs/DiscourseRole"
+        },
+        "droppable": {
+          "type": "boolean",
+          "description": "Whether this node may be completely omitted (0 words) under extreme compression."
+        },
+        "dependency_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Node IDs that provide required context if this node is expanded."
+        },
+        "entities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Named people, places, organizations, or works referenced in this node."
+        },
+        "themes": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Normalized thematic tags for topic-weighted squishing (e.g., steel, labor, philanthropy, childhood, politics)."
+        },
+        "temporal_span": {
+          "type": ["object", "null"],
+          "properties": {
+            "start_year": { "type": ["integer", "null"] },
+            "end_year": { "type": ["integer", "null"] },
+            "approximate": { "type": "boolean", "default": true }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    "SourceProvenance": {
+      "type": "object",
+      "properties": {
+        "epub_href": { "type": ["string", "null"] },
+        "element_id": { "type": ["string", "null"] },
+        "page_start": { "type": ["string", "null"] },
+        "page_end": { "type": ["string", "null"] },
+        "order_index": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": false
+    },
+    "SemanticNode": {
+      "type": "object",
+      "required": [
+        "id",
+        "node_type",
+        "depth",
+        "title",
+        "representations",
+        "budget",
+        "squish",
+        "source",
+        "children"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9._-]+$",
+          "description": "Hierarchical stable ID (e.g., book.part-1.ch-01.ep-02.p-005)."
+        },
+        "node_type": { "$ref": "#/$defs/NodeType" },
+        "depth": { "type": "integer", "minimum": 0, "maximum": 6 },
+        "title": { "type": "string" },
+        "chapter_number": { "type": ["integer", "null"] },
+        "representations": { "$ref": "#/$defs/Representations" },
+        "budget": { "$ref": "#/$defs/BudgetMetrics" },
+        "squish": { "$ref": "#/$defs/SquishMetadata" },
+        "source": { "$ref": "#/$defs/SourceProvenance" },
+        "footnote_refs": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "illustration_id": { "type": ["string", "null"] },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/SemanticNode" }
+        }
+      }
+    },
+    "Footnote": {
+      "type": "object",
+      "required": ["id", "label", "text", "words", "tokens"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "label": { "type": "string" },
+        "text": { "type": "string" },
+        "words": { "type": "integer", "minimum": 0 },
+        "tokens": { "type": "integer", "minimum": 0 },
+        "epub_href": { "type": ["string", "null"] }
+      }
+    },
+    "Illustration": {
+      "type": "object",
+      "required": ["id", "asset_path", "caption"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "asset_path": { "type": "string" },
+        "caption": { "type": "string" },
+        "page": { "type": ["string", "null"] },
+        "epub_href": { "type": ["string", "null"] }
+      }
+    }
+  }
+}
